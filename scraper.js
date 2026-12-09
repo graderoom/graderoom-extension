@@ -108,7 +108,7 @@ async function parsePSClass(localClass, rawData) {
             let scoreData = _data['_assignmentscores'][0];
             exclude ||= scoreData['isexempt'];
 
-            if ('scorepoints' in scoreData) {
+            if (typeof scoreData['scorepoints'] === 'number') {
                 pointsGotten = scoreData['scorepoints'];
                 if ('weight' in _data) {
                     pointsGotten *= _data['weight'];
