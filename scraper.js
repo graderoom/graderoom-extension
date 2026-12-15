@@ -313,9 +313,11 @@ async function getPresent(port, version) {
         for (let link of links) {
             if (((link.hasAttribute('class') && link.getAttribute('class') === 'bold') || link.textContent === '[ i ]') && link.getAttribute('href').substring(0, 5) === 'score') {
                 let semester = link.getAttribute('href').split('&fg=')[1].substring(0, 2);
-                if (semester.startsWith('Q')) continue;
-
+                if (semester.startsWith('Q') || semester.startsWith('R')) continue;
                 assignmentsLink = link.getAttribute('href');
+
+                // NDSJ's year-long classes have S1 and S2 in one row, and S2 is [ i ] all fall
+                if (base === SCHOOLS.ndsj && link.textContent === '[ i ]' && typeof overallPercent === 'number') continue;
 
                 let letterAndPercent = link.textContent;
                 if (letterAndPercent === '[ i ]') {
