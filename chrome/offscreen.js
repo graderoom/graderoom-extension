@@ -1,4 +1,4 @@
-import {getPresentOrLocked, getHistoryOrLocked} from './scraper.js';
+import {getPresentOrLocked, getHistoryOrLocked, SCHOOLS} from './scraper.js';
 
 let version = null;
 const ports = new Set();
@@ -17,7 +17,7 @@ chrome.runtime.onMessage.addListener((message, sender) => {
     if (message.type === 'set-version' && sender.url === chrome.runtime.getURL("background.js")) {
         version = message.version;
     }
-    if (message.type === 'ps-login' && sender.url?.startsWith('https://powerschool.bcp.org/')) {
+    if (message.type === 'ps-login' && Object.values(SCHOOLS).some((origin) => sender.url?.startsWith(`${origin}/`))) {
         _port.postMessage({type: 'ps-login'});
     }
 });
@@ -39,13 +39,13 @@ function handleMessages(message, sender, sendResponse) {
     switch (message.type) {
         case 'get-present':
             // Share one scrape between tabs that ask while it's running
-            pendingPresent ??= getPresentOrLocked(message.classData || null, message.termData || null, _port, version).catch((e) => ({success: false, message: e.message})).finally(() => pendingPresent = null);
+            pendingPresent ??= getPresentOrLocked(message.classData || null, message.termData || null, _port, version, message.school).catch((e) => ({success: false, message: e.message})).finally(() => pendingPresent = null);
             pendingPresent.then((data) => sendResponse({
                 type: 'get-present-response', data: data
             }));
             return true;
         case 'get-history':
-            getHistoryOrLocked(message.classData || null, _port, version).catch((e) => ({success: false, message: e.message})).then((data) => sendResponse({
+            getHistoryOrLocked(message.classData || null, _port, version, message.school).catch((e) => ({success: false, message: e.message})).then((data) => sendResponse({
                 type: 'get-history-response', data: data
             }));
             return true;

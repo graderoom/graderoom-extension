@@ -1,37 +1,20 @@
 {
   "name": "Graderoom",
   "description": "Graderoom extension",
-  "version": "1.7.4",
+  "version": "1.8.0",
   "manifest_version": 3,
   "action": {
     "default_icon": "icon.png",
     "default_state": "disabled"
   },
-  "host_permissions": [
-    "https://powerschool.bcp.org/*"
+  "optional_host_permissions": [
+    "https://powerschool.bcp.org/*",
+    "https://ps.ndsj.org/*"
   ],
   "background": {
-    "service_worker": "background.js"
+    "service_worker": "background.js",
+    "type": "module"
   },
-  "content_scripts": [
-    {
-      "matches": [
-        "https://powerschool.bcp.org/guardian/*"
-      ],
-      "js": [
-        "psLogin.js"
-      ]
-    },
-    {
-      "matches": [
-        "https://powerschool.bcp.org/public/*"
-      ],
-      "js": [
-        "psPublic.js"
-      ],
-      "run_at": "document_start"
-    }
-  ],
   "externally_connectable": {
     "matches": [
       "https://*.graderoom.me/*"
@@ -39,6 +22,7 @@
   },
   "permissions": [
     "offscreen",
-    "declarativeNetRequest"
+    "declarativeNetRequest",
+    "scripting"
   ]
 }

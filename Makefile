@@ -13,12 +13,14 @@ $(CHROME_PACKAGE):
 	xcopy scraper.js $(CHROME_PACKAGE)
 	xcopy psLogin.js $(CHROME_PACKAGE)
 	xcopy psPublic.js $(CHROME_PACKAGE)
+	xcopy grant.html $(CHROME_PACKAGE)
+	xcopy grant.js $(CHROME_PACKAGE)
 
 $(CHROME_PACKAGE).zip: $(CHROME_PACKAGE)
 	zip -rj $@ $(CHROME_PACKAGE)/* LICENSE
 
 $(FIREFOX_PACKAGE).zip:
-	zip -rj $@ icons/ firefox/ scraper.js psLogin.js psPublic.js LICENSE
+	zip -rj $@ icons/ firefox/ scraper.js psLogin.js psPublic.js grant.html grant.js LICENSE
 
 $(CHROME_DEBUG):
 	xcopy icons\ $(CHROME_DEBUG)\ /s
@@ -26,6 +28,8 @@ $(CHROME_DEBUG):
 	xcopy scraper.js $(CHROME_DEBUG)
 	xcopy psLogin.js $(CHROME_DEBUG)
 	xcopy psPublic.js $(CHROME_DEBUG)
+	xcopy grant.html $(CHROME_DEBUG)
+	xcopy grant.js $(CHROME_DEBUG)
 	node debug-manifest.js $(CHROME_DEBUG)\manifest.json
 
 # firefox-package zips straight from the sources, but the debug manifest has to be patched
@@ -36,6 +40,8 @@ $(FIREFOX_DEBUG):
 	xcopy scraper.js $(FIREFOX_DEBUG)
 	xcopy psLogin.js $(FIREFOX_DEBUG)
 	xcopy psPublic.js $(FIREFOX_DEBUG)
+	xcopy grant.html $(FIREFOX_DEBUG)
+	xcopy grant.js $(FIREFOX_DEBUG)
 	node debug-manifest.js $(FIREFOX_DEBUG)\manifest.json
 
 $(FIREFOX_DEBUG).zip: $(FIREFOX_DEBUG)
@@ -48,6 +54,8 @@ $(FIREFOX_LEGACY):
 	xcopy scraper.js $(FIREFOX_LEGACY)
 	xcopy psLogin.js $(FIREFOX_LEGACY)
 	xcopy psPublic.js $(FIREFOX_LEGACY)
+	xcopy grant.html $(FIREFOX_LEGACY)
+	xcopy grant.js $(FIREFOX_LEGACY)
 	node -e "const f=process.argv[1],m=require('./'+f);m.browser_specific_settings.gecko.id='extension@graderom.me';require('fs').writeFileSync(f,JSON.stringify(m,null,2)+'\n')" $(FIREFOX_LEGACY)/manifest.json
 
 $(FIREFOX_LEGACY).zip: $(FIREFOX_LEGACY)

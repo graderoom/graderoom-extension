@@ -1,3 +1,16 @@
+export const SCHOOLS = {
+    bellarmine: 'https://powerschool.bcp.org',
+    ndsj: 'https://ps.ndsj.org',
+};
+
+// Registered at runtime once the school's access is granted: a static content script would make its host required
+export const LOGIN_SCRIPTS = {
+    bellarmine: [{path: '/guardian/*', js: 'psLogin.js'}, {path: '/public/*', js: 'psPublic.js', runAt: 'document_start'}],
+    ndsj: [{path: '/guardian/*', js: 'psLogin.js'}],
+};
+
+let base = SCHOOLS.bellarmine;
+
 async function getWithRetries(url, failOnRedirect = false) {
     let initialWaitTime = 2; // seconds
     let waitTime = initialWaitTime;
@@ -68,7 +81,7 @@ async function getClass(studentId, sectionId) {
 
     let data = `{"section_ids":[${sectionId}],"student_ids":[${studentId}],"start_date":${startDate},"end_date":${endDate}}`;
 
-    let url = `https://powerschool.bcp.org/ws/xte/assignment/lookup?_=`;
+    let url = `${base}/ws/xte/assignment/lookup?_=`;
     return await postWithRetries(url, data);
 }
 
@@ -108,7 +121,7 @@ async function parsePSClass(localClass, rawData) {
             let scoreData = _data['_assignmentscores'][0];
             exclude ||= scoreData['isexempt'];
 
-            if ('scorepoints' in scoreData) {
+            if (typeof scoreData['scorepoints'] === 'number') {
                 pointsGotten = scoreData['scorepoints'];
                 if ('weight' in _data) {
                     pointsGotten *= _data['weight'];
@@ -120,7 +133,7 @@ async function parsePSClass(localClass, rawData) {
             }
 
             if ('_assignmentscorecomment' in scoreData) {
-                comment = scoreData['_assignmentscorecomment']['commentValue'];
+                comment = scoreData['_assignmentscorecomment']['commentvalue'];
             }
 
             late = scoreData['islate'];
@@ -196,7 +209,7 @@ async function scrapeClass(url, allClasses, overallPercent, overallLetter, versi
 }
 
 async function getTermAndSemesterData() {
-    let url = `https://powerschool.bcp.org/guardian/myschedulematrix.html`;
+    let url = `${base}/guardian/myschedulematrix.html`;
     let resp = await getWithRetries(url);
 
     let text = await resp.text();
@@ -224,8 +237,9 @@ async function getTermAndSemesterData() {
     return {term, semester};
 }
 
-export async function getPresentOrLocked(classData, termData, port, version) {
-    let url = 'https://powerschool.bcp.org/guardian/termgrades.html';
+export async function getPresentOrLocked(classData, termData, port, version, school) {
+    base = SCHOOLS[school] ?? SCHOOLS.bellarmine;
+    let url = `${base}/guardian/termgrades.html`;
     let resp = await getWithRetries(url, true);
 
     if (resp === null) {
@@ -251,7 +265,7 @@ export async function getPresentOrLocked(classData, termData, port, version) {
 }
 
 async function getPresent(port, version) {
-    let url = `https://powerschool.bcp.org/guardian/home.html`;
+    let url = `${base}/guardian/home.html`;
     let resp = await getWithRetries(url, true);
 
     if (resp === null) {
@@ -330,7 +344,7 @@ async function getPresent(port, version) {
             continue;
         }
 
-        url = `https://powerschool.bcp.org/guardian/${assignmentsLink}`;
+        url = `${base}/guardian/${assignmentsLink}`;
         if (await scrapeClass(url, allClasses, overallPercent, overallLetter, version)) {
             scrapedCourseCount++;
         } else {
@@ -361,7 +375,7 @@ async function getPresent(port, version) {
 }
 
 async function getLocked(classData, termData, port, version) {
-    let url = 'https://powerschool.bcp.org/guardian/teachercomments.html';
+    let url = `${base}/guardian/teachercomments.html`;
     let resp = await getWithRetries(url, true);
 
     if (resp === null) {
@@ -394,7 +408,7 @@ async function getLocked(classData, termData, port, version) {
     } else {
         port?.postMessage({type: 'status', message: 'Fetching student id...', progress});
         console.log('Fetching student id...');
-        url = 'https://powerschool.bcp.org/guardian/forms.html';
+        url = `${base}/guardian/forms.html`;
         resp = await getWithRetries(url);
 
         text = await resp.text();
@@ -527,8 +541,9 @@ async function getLocked(classData, termData, port, version) {
     return {success: false, message: 'No class data.'};
 }
 
-export async function getHistoryOrLocked(classData, port, version) {
-    let url = 'https://powerschool.bcp.org/guardian/termgrades.html';
+export async function getHistoryOrLocked(classData, port, version, school) {
+    base = SCHOOLS[school] ?? SCHOOLS.bellarmine;
+    let url = `${base}/guardian/termgrades.html`;
     let resp = await getWithRetries(url, true);
 
     if (resp === null) {
@@ -601,7 +616,7 @@ async function getHistory(doc, port, version) {
             continue;
         }
 
-        let url = `https://powerschool.bcp.org/guardian/${link.getAttribute('href')}`;
+        let url = `${base}/guardian/${link.getAttribute('href')}`;
         let resp = await getWithRetries(url, true);
         let text = await resp.text();
         let parser = new DOMParser();
@@ -633,7 +648,7 @@ async function getHistory(doc, port, version) {
                 let overallPercent = cleanNumber(data[2].textContent);
 
                 if (row.querySelector('a')) {
-                    url = `https://powerschool.bcp.org/guardian/${row.querySelector('a').getAttribute('href')}`;
+                    url = `${base}/guardian/${row.querySelector('a').getAttribute('href')}`;
                     await scrapeClass(url, semesterClasses, overallPercent, overallLetter, version);
                 } else {
                     let localClass = {
