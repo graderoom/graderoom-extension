@@ -264,6 +264,23 @@ export async function getPresentOrLocked(classData, termData, port, version, sch
     return await getPresent(port, version);
 }
 
+const isoDate = (date) => `${date.substring(6)}-${date.substring(0, 2)}-${date.substring(3, 5)}`;
+
+// Last day of NDSJ's fall semester (YYYY-MM-DD), from the S1 links on its home page
+function ndsjS1End(doc) {
+    return [...doc.querySelectorAll('a')].map(link => new URLSearchParams((link.getAttribute('href') ?? '').split('?')[1]))
+        .filter(query => query.get('fg') === 'S1' && query.get('enddate'))
+        .map(query => isoDate(query.get('enddate')))
+        .reduce((a, b) => a > b ? a : b);
+}
+
+// NDSJ's year-long classes return the whole year's assignments, so keep only the semester's
+function keepSemester(classes, semester, s1End) {
+    for (let localClass of classes) {
+        localClass.grades = localClass.grades.filter(a => (isoDate(a.date) <= s1End) === (semester === 'S1'));
+    }
+}
+
 async function getPresent(port, version) {
     let url = `${base}/guardian/home.html`;
     let resp = await getWithRetries(url, true);
@@ -304,20 +321,36 @@ async function getPresent(port, version) {
     });
     console.log(`Synced ${scrapedCourseCount} of ${totalCourseCount} courses...`);
 
+    // NDSJ's schedule lists both semesters all year, so the date decides which one this is
+    let termData = null;
+    let s1End = null;
+    if (base === SCHOOLS.ndsj) {
+        termData = await getTermAndSemesterData();
+        if (termData.term && ['S1', 'S2'].includes(termData.semester)) {
+            s1End = ndsjS1End(doc);
+            let now = new Date();
+            let today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+            termData.semester = today <= s1End ? 'S1' : 'S2';
+        }
+    }
+
     for (let classRow of classRows) {
         let assignmentsLink = null;
+        let linkSemester = null;
         let overallPercent = null;
         let overallLetter = null;
 
         let links = classRow.querySelectorAll('a');
         for (let link of links) {
             if (((link.hasAttribute('class') && link.getAttribute('class') === 'bold') || link.textContent === '[ i ]') && link.getAttribute('href').substring(0, 5) === 'score') {
-                let semester = link.getAttribute('href').split('&fg=')[1].substring(0, 2);
-                if (semester.startsWith('Q') || semester.startsWith('R')) continue;
-                assignmentsLink = link.getAttribute('href');
+                let fg = link.getAttribute('href').split('&fg=')[1].substring(0, 2);
+                if (fg.startsWith('Q') || fg.startsWith('R')) continue;
 
-                // NDSJ's year-long classes have S1 and S2 in one row, and S2 is [ i ] all fall
-                if (base === SCHOOLS.ndsj && link.textContent === '[ i ]' && typeof overallPercent === 'number') continue;
+                // NDSJ's year-long classes have both semesters in one row
+                if (s1End && linkSemester === termData.semester) continue;
+
+                linkSemester = fg;
+                assignmentsLink = link.getAttribute('href');
 
                 let letterAndPercent = link.textContent;
                 if (letterAndPercent === '[ i ]') {
@@ -335,6 +368,9 @@ async function getPresent(port, version) {
                 }
             }
         }
+
+        // A fall class isn't part of spring
+        if (s1End && termData.semester === 'S2' && linkSemester === 'S1') assignmentsLink = null;
 
         if (assignmentsLink === null) {
             totalCourseCount--;
@@ -360,11 +396,13 @@ async function getPresent(port, version) {
 
     progress = 95;
     port?.postMessage({type: 'status', message: 'Fetching term and semester data...', progress});
-    let {term, semester} = await getTermAndSemesterData();
+    let {term, semester} = termData ?? await getTermAndSemesterData();
 
     if (term === null || semester === null) {
         return {success: false, message: 'Error getting term and semester data'};
     }
+
+    if (s1End && semester === 'S2') keepSemester(allClasses, semester, s1End);
 
     if (allClasses.length === 0) {
         port?.postMessage({type: 'status', message: 'No class data.', progress: 0});
@@ -584,6 +622,15 @@ async function getHistory(doc, port, version) {
     let yearList = doc.querySelector('ul.tabs');
     let yearLinks = yearList.querySelectorAll('li');
 
+    // This list has NDSJ's current year too, which needs the same split
+    let currentYear;
+    let s1End;
+    if (base === SCHOOLS.ndsj) {
+        currentYear = (await getTermAndSemesterData()).term;
+        let homeResp = await getWithRetries(`${base}/guardian/home.html`, true);
+        s1End = ndsjS1End(new DOMParser().parseFromString(await homeResp.text(), 'text/html'));
+    }
+
     let totalTermCount = yearLinks.length;
     let scrapedTermCount = 0;
 
@@ -632,17 +679,19 @@ async function getHistory(doc, port, version) {
         let yearData = {};
 
         for (let row of mainTableRows) {
+            // NDSJ also lists its progress reports (R1, R2...), which are skipped
             let th = row.querySelector('th');
-            if ((['S0', 'S1', 'S2']).includes(th?.textContent)) {
-                if (semesterClasses.length > 0) {
+            if (/^[A-Z]\d$/.test(th?.textContent.trim() ?? '')) {
+                if (['S0', 'S1', 'S2'].includes(title) && semesterClasses.length > 0) {
                     yearData[title === 'S0' ? 'S3' : title] = semesterClasses;
                 }
 
-                title = th.textContent;
+                title = th.textContent.trim();
                 semesterClasses = [];
             }
 
-            if (title !== '' && row.querySelector('td.table-element-text-align-start')) {
+            // NDSJ's rows still use align="left"
+            if (['S0', 'S1', 'S2'].includes(title) && row.querySelector('td.table-element-text-align-start, td[align="left"]')) {
                 let data = row.querySelectorAll('td');
 
                 let className = cleanString(data[0].textContent);
@@ -670,8 +719,13 @@ async function getHistory(doc, port, version) {
             }
         }
 
-        if (title !== '') {
+        if (['S0', 'S1', 'S2'].includes(title) && semesterClasses.length > 0) {
             yearData[title === 'S0' ? 'S3' : title] = semesterClasses;
+        }
+        if (Object.keys(yearData).length > 0) {
+            if (year === currentYear) {
+                for (let name of ['S1', 'S2']) keepSemester(yearData[name] ?? [], name, s1End);
+            }
             allHistory[year] = yearData;
             scrapedTermCount++;
         } else {
